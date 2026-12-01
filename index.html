@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BloxZ-Pro</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1f2a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  .panel { background: rgba(20, 24, 33, 0.85); border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(4px); }
+  #hud { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 10px; }
+  #hud .panel { pointer-events: auto; }
+  #stats { font-size: 14px; font-weight: 600; line-height: 1.6; min-width: 180px; }
+  #menuBtn { pointer-events: auto; width: 42px; height: 42px; border-radius: 10px; border: 0; background: rgba(20,24,33,0.85); color: #fff; font-size: 20px; cursor: pointer; }
+  #toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); background: rgba(20,24,33,0.9); padding: 10px 18px; border-radius: 10px; font-weight: 600; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #hint { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 13px; opacity: .85; }
+  kbd { background: #2d3443; border-radius: 4px; padding: 1px 6px; font-family: inherit; }
+
+  /* Overlay / menus */
+  .ov { position: fixed; inset: 0; background: rgba(10, 12, 18, 0.7); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .card { background: #20263a; border-radius: 14px; padding: 24px; width: min(460px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .card h2 { margin: 0 0 6px; }
+  .card p { color: #c7cbd6; line-height: 1.45; }
+  .btn { display: block; width: 100%; margin: 8px 0; padding: 12px; border: 0; border-radius: 10px; background: #2f7dff; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.alt { background: #353d52; }
+  .btn.good { background: #2fbf71; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { margin: 8px 0; }
+  label { display: block; margin: 10px 0 4px; font-size: 14px; color: #c7cbd6; }
+  input[type=text], input[type=range] { width: 100%; }
+  input[type=text] { padding: 8px; border-radius: 8px; border: 1px solid #3a4258; background: #161a26; color: #fff; }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 6px; }
+  .sw { height: 30px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; }
+  .sw.on { border-color: #fff; }
+  #chatLog { height: 120px; overflow-y: auto; background: #161a26; border-radius: 8px; padding: 8px; font-size: 13px; margin-bottom: 8px; }
+  #chatLog div { margin: 2px 0; }
+  #chatIn { width: 100%; }
+  .tile { display: inline-block; width: 30%; margin: 4px 1%; padding: 12px; border-radius: 10px; background: #2a3148; text-align: center; font-weight: 700; vertical-align: top; }
+  .tile small { display: block; font-weight: 400; color: #aab; margin-top: 4px; }
+  .coins { font-weight: 700; color: #ffd54a; }
+  #touch { position: fixed; bottom: 60px; left: 14px; width: 130px; height: 130px; display: none; }
+  #jumpBtn { position: fixed; bottom: 80px; right: 24px; width: 80px; height: 80px; border-radius: 50%; border: 0; background: rgba(255,255,255,.2); color: #fff; font-weight: 700; display: none; }
+  @media (pointer: coarse) { #touch, #jumpBtn { display: block; } }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="panel" id="stats">
+    <div id="zone">Lobby</div>
+    <div>Coins: <span class="coins" id="coinsTxt">0</span></div>
+    <div id="cps">Checkpoint: 0/5</div>
+    <div id="tm">Time: 0:00</div>
+  </div>
+  <button id="menuBtn" title="Menu">☰</button>
+</div>
+<div id="toast"></div>
+<div id="hint" class="hidden"><span class="panel"><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · drag to look · <kbd>Esc</kbd> menu</span></div>
+<button id="jumpBtn">JUMP</button>
+<div id="touch"></div>
+
+<!-- Start / home screen -->
+<div class="ov" id="home">
+  <div class="card">
+    <h2>BloxZ-Beta</h2>
+    <p>Welcome! Pick a game, customize your avatar, and collect coins. This is an original game made for DXB-Gamer.</p>
+    <label>Your name</label>
+    <input type="text" id="nameIn" maxlength="16" placeholder="Player">
+    <button class="btn good" id="playLobby">▶ Enter the Lobby</button>
+    <div class="row">
+      <button class="btn" id="playObby">🧗 Play Obby</button>
+      <button class="btn alt" id="openAvatar">🧍 Avatar</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="playArena">⚔️ PvP Arena (vs Bot)</button>
+    </div>
+    <p style="font-size:13px">Your coins and avatar are saved in this browser.</p>
+  </div>
+</div>
+
+<!-- Pause / menu -->
+<div class="ov hidden" id="pause">
+  <div class="card">
+    <h2>Menu</h2>
+    <button class="btn" id="resumeBtn">Resume</button>
+    <button class="btn alt" id="respawnBtn">Respawn at checkpoint</button>
+    <button class="btn alt" id="openAvatar2">🧍 Avatar</button>
+    <button class="btn alt" id="openShop">🛒 Shop</button>
+    <button class="btn alt" id="openGames">🎮 Games</button>
+    <button class="btn alt" id="leaveBtn">🏠 Back to Home</button>
+    <label>Chat (press <kbd>T</kbd> in game)</label>
+    <div id="chatLog"></div>
+    <input type="text" id="chatIn" maxlength="120" placeholder="Say something...">
+  </div>
+</div>
+
+<!-- Avatar editor -->
+<div class="ov hidden" id="avatarMenu">
+  <div class="card">
+    <h2>Avatar</h2>
+    <label>Shirt color</label>
+    <div class="swatches" id="shirtSw"></div>
+    <label>Pants color</label>
+    <div class="swatches" id="pantsSw"></div>
+    <label>Skin color</label>
+    <div class="swatches" id="skinSw"></div>
+    <label>Hat</label>
+    <div class="row">
+      <button class="btn alt" data-hat="none">None</button>
+      <button class="btn alt" data-hat="cap">Cap</button>
+      <button class="btn alt" data-hat="crown">Crown</button>
+    </div>
+    <button class="btn" id="avatarDone">Done</button>
+  </div>
+</div>
+
+<!-- Shop -->
+<div class="ov hidden" id="shopMenu">
+  <div class="card">
+    <h2>Shop</h2>
+    <p>Spend your coins on hats. Your balance: <span class="coins" id="shopCoins">0</span></p>
+    <div class="row">
+      <button class="btn alt" data-buy="crown" data-price="50">👑 Crown · 50</button>
+      <button class="btn alt" data-buy="cap" data-price="20">🧢 Cap · 20</button>
+    </div>
+    <button class="btn" id="shopDone">Done</button>
+  </div>
+</div>
+
+<!-- Games list -->
+<div class="ov hidden" id="gamesMenu">
+  <div class="card">
+    <h2>Games</h2>
+    <div class="tile" id="gObby">🧗 Obby<small>Climb the tower. Collect coins.</small></div>
+    <div class="tile" id="gLobby">🏠 Lobby<small>Walk around and chat.</small></div>
+    <div class="tile" style="opacity:.5">🏁 Race<small>Coming soon</small></div>
+    <button class="btn" id="gamesDone" style="margin-top:14px">Close</button>
+  </div>
+</div>
+
+<!-- Win screen -->
+<div class="ov hidden" id="win">
+  <div class="card">
+    <h2>🏆 Obby Complete!</h2>
+    <p id="winTxt"></p>
+    <button class="btn good" id="again">Play again</button>
+    <button class="btn alt" id="leaveWin">Back to Home</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- Save data (local to this browser) ----------
+const SAVE_KEY = "bloxz-pro-save-v1";
+const save = Object.assign({ name: 'Player', coins: 0, shirt: '#2f7dff', pants: '#2a3148', skin: '#f1c27d', hat: 'none', owned: { cap: false, crown: false }, bestTime: null }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+
+const $ = (id) => document.getElementById(id);
+const show = (el, on) => el.classList.toggle('hidden', !on);
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800); }
+function addCoins(n) { save.coins += n; persist(); refreshCoins(); }
+function refreshCoins() { $('coinsTxt').textContent = save.coins; $('shopCoins').textContent = save.coins; }
+
+// ---------- Three.js scene ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fd3ff);
+scene.fog = new THREE.Fog(0x8fd3ff, 60, 260);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 500);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(30, 60, 20);
+scene.add(sun);
+
+const solids = [];          // things the player can stand on
+const colliders = [];       // kill bricks, coins, etc.
+function box(x, y, z, w, h, d, color) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+  m.position.set(x, y + h / 2, z); scene.add(m);
+  const aabb = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: y + h, bottom: y };
+  solids.push(aabb); return m;
+}
+
+// ---------- Worlds ----------
+let world = 'lobby';
+let spawn = new THREE.Vector3(0, 1, 0);
+const coinObjs = [];
+const checkpoints = [];
+const goalBox = { x: 0, y: 0, z: 0 };
+let lava = null;
+
+function clearWorld() {
+  for (let i = scene.children.length - 1; i >= 0; i--) {
+    const o = scene.children[i];
+    if (o.isMesh) scene.remove(o);
+  }
+  solids.length = 0; coinObjs.length = 0; checkpoints.length = 0;
+  lava = null;
+}
+
+function buildLobby() {
+  clearWorld();
+  box(0, -1, 0, 120, 1, 120, 0x6ccf6c);     // grass plaza
+  box(0, 0, 0, 12, 0.5, 12, 0xffffff);
+  for (let i = 0; i < 6; i++) box(-30 + i * 12, 0, -40, 6, 4 + (i % 3) * 2, 6, [0xff6b6b, 0xffd54a, 0x4bc0c8, 0xb388ff, 0x7bd389, 0xff9f43][i]);
+  spawn.set(0, 1, 10);
+  // coins around the plaza
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    addCoin(Math.cos(a) * 18, 1.2, Math.sin(a) * 18);
+  }
+  // portal to obby
+  const portal = new THREE.Mesh(new THREE.TorusGeometry(3, 0.4, 12, 32), new THREE.MeshLambertMaterial({ color: 0xff9f43 }));
+  portal.position.set(0, 3, -22); scene.add(portal);
+  goalBox.portal = portal;
+  $('zone').textContent = 'Lobby';
+}
+
+// Obby: stair-step platforms climbing a tower with checkpoints and kill-lava
+function buildObby() {
+  clearWorld();
+  box(0, -1, 0, 80, 1, 80, 0x4bc0c8);       // ocean/base
+  lava = box(-200, -4, -200, 400, 1, 400, 0xff5252); // lava out of reach below
+  box(0, 0, 0, 6, 1, 6, 0x7bd389);
+  let x = 0, y = 0, z = 0;
+  const colors = [0xff6b6b, 0xffd54a, 0x4bc0c8, 0xb388ff, 0xff9f43];
+  const stepPattern = [[4, 2, 0], [4, 3, 3], [-3, 3, 5], [0, 4, 6], [5, 4, 2], [5, 5, -3], [0, 5, -6], [-5, 6, -4], [-5, 6, 1], [0, 7, 4]];
+  for (let i = 0; i < stepPattern.length; i++) {
+    const [dx, dy, dz] = stepPattern[i];
+    x += dx; y += dy; z += dz;
+    box(x, y, z, 5, 1, 5, colors[i % colors.length]);
+    if (i % 2 === 1) addCoin(x, y + 2.2, z);
+    if (i === 3 || i === 6 || i === 9) {
+      const cp = { x, y: y + 1, z, reached: false, mesh: null };
+      cp.mesh = box(x, y + 1, z, 2, 0.3, 2, 0x2fbf71);
+      checkpoints.push(cp);
+    }
+  }
+  goalBox.x = x; goalBox.y = y; goalBox.z = z;
+  box(x, y + 1, z, 6, 2, 6, 0xffd54a); // golden summit
+  spawn.set(0, 1.2, 0);
+  $('zone').textContent = 'Obby';
+  $('cps').textContent = 'Checkpoint: 0/' + checkpoints.length;
+}
+
+function addCoin(x, y, z) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.15, 16), new THREE.MeshLambertMaterial({ color: 0xffd54a }));
+  m.rotation.x = Math.PI / 2; m.position.set(x, y, z); scene.add(m);
+  coinObjs.push({ mesh: m, got: false, base: y });
+}
+
+// ---------- Avatar (blocky body built from boxes) ----------
+const avatar = new THREE.Group();
+scene.add(avatar);
+const mats = {
+  head: new THREE.MeshLambertMaterial({ color: save.skin }),
+  torso: new THREE.MeshLambertMaterial({ color: save.shirt }),
+  legs: new THREE.MeshLambertMaterial({ color: save.pants }),
+};
+function buildAvatar() {
+  avatar.clear();
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), mats.head); head.position.y = 2.0; avatar.add(head);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.5), mats.torso); torso.position.y = 1.1; avatar.add(torso);
+  for (const sx of [-0.3, 0.3]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, 0.45), mats.legs); leg.position.set(sx, 0.45, 0); avatar.add(leg);
+  }
+  for (const sx of [-0.7, 0.7]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.9, 0.35), mats.torso); arm.position.set(sx, 1.1, 0); avatar.add(arm);
+  }
+  if (save.hat === 'cap') {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.2, 0.95), new THREE.MeshLambertMaterial({ color: 0xff5252 }));
+    cap.position.y = 2.5; avatar.add(cap);
+  } else if (save.hat === 'crown') {
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.5, 5), new THREE.MeshLambertMaterial({ color: 0xffd54a }));
+    crown.position.y = 2.6; avatar.add(crown);
+  }
+}
+buildAvatar();
+
+// ---------- Player physics ----------
+const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), onGround: false, yaw: 0 };
+const keys = {};
+addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); jump(); }
+  if (e.code === 'Escape') togglePause();
+  if (e.code === 'KeyF') punch();
+  if (e.code === 'KeyT' && playing && $('pause').classList.contains('hidden')) { togglePause(); setTimeout(() => $('chatIn').focus(), 30); }
+  if (e.code === 'Enter' && document.activeElement === $('chatIn')) sendChat();
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+let jumpRequested = false;
+function jump() { if (player.onGround) { player.vel.y = 9.0; player.onGround = false; } }
+$('jumpBtn').addEventListener('touchstart', (e) => { e.preventDefault(); jump(); }, { passive: false });
+
+// Drag to look (mouse/touch)
+let dragging = false, lastX = 0;
+const cam = { dist: 12, pitch: 0.35 };
+renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
+addEventListener('pointerup', () => { dragging = false; });
+addEventListener('pointermove', (e) => { if (dragging && playing) { player.yaw -= (e.clientX - lastX) * 0.005; lastX = e.clientX; } });
+
+// Simple on-screen joystick for touch
+const joy = { active: false, dx: 0, dy: 0 };
+const touchPad = $('touch');
+touchPad.addEventListener('touchstart', (e) => { joy.active = true; }, { passive: true });
+touchPad.addEventListener('touchmove', (e) => {
+  const r = touchPad.getBoundingClientRect(); const t = e.touches[0];
+  joy.dx = ((t.clientX - r.left) / r.width - 0.5) * 2; joy.dy = ((t.clientY - r.top) / r.height - 0.5) * 2;
+}, { passive: true });
+touchPad.addEventListener('touchend', () => { joy.active = false; joy.dx = 0; joy.dy = 0; });
+
+function standingHeight(px, pz, feetY) {
+  // highest solid top under the player's footprint that is at or below feetY + 0.6
+  let best = -Infinity;
+  for (const s of solids) {
+    if (px > s.minX - 0.3 && px < s.maxX + 0.3 && pz > s.minZ - 0.3 && pz < s.maxZ + 0.3) {
+      if (s.top <= feetY + 0.6 && s.top > best) best = s.top;
+    }
+  }
+  return best;
+}
+
+// ---------- Game state ----------
+let playing = false, paused = false, startTime = 0, elapsed = 0, lastCheckpoint = null, cpCount = 0, finished = false;
+
+function resetPlayerToSpawn(from = spawn) {
+  player.pos.copy(from); player.vel.set(0, 0, 0); player.onGround = false;
+}
+
+function respawn() {
+  if (lastCheckpoint) resetPlayerToSpawn(new THREE.Vector3(lastCheckpoint.x, lastCheckpoint.y + 1.2, lastCheckpoint.z));
+  else resetPlayerToSpawn(spawn);
+}
+
+// ---------- PvP arena (you vs a bot; no real multiplayer) ----------
+const bot = { mesh: new THREE.Group(), pos: new THREE.Vector3(14, 1, 14), vel: new THREE.Vector3(), hp: 100, cool: 0, alive: true };
+const playerHp = { hp: 100, cool: 0 };
+bot.mesh.visible = false;
+scene.add(bot.mesh);
+{
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.9), new THREE.MeshLambertMaterial({ color: 0xff5252 }));
+  b.position.y = 1.2; bot.mesh.add(b);
+}
+function buildArena() {
+  clearWorld();
+  box(0, -1, 0, 60, 1, 60, 0x9aa5b8);       // arena floor
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    box(Math.cos(a) * 12, 0, Math.sin(a) * 12, 4, 2, 4, [0x4bc0c8, 0xffd54a, 0xb388ff, 0x7bd389][i]);
+  }
+  spawn.set(-14, 1, -14);
+  bot.pos.set(14, 1, 14); bot.hp = 100; bot.alive = true; bot.mesh.visible = true; bot.mesh.position.copy(bot.pos);
+  playerHp.hp = 100; playerHp.cool = 0;
+  $('zone').textContent = 'PvP Arena';
+  updateHpBar();
+}
+function updateHpBar() { $('cps').textContent = 'HP: ' + Math.max(0, Math.round(playerHp.hp)) + '  ·  Bot: ' + Math.max(0, Math.round(bot.hp)); }
+function punch() {
+  if (world !== 'arena' || !playing || paused || playerHp.cool > 0 || !bot.alive) return;
+  playerHp.cool = 0.5;
+  const d = bot.pos.clone().sub(player.pos); d.y = 0;
+  if (d.length() < 2.4) {
+    bot.hp -= 15;
+    const push = d.normalize().multiplyScalar(9); bot.vel.add(push); bot.vel.y = 4;
+    toast('Hit!');
+    if (bot.hp <= 0) { bot.alive = false; bot.mesh.visible = false; addCoins(25); toast('Bot defeated! +25 coins'); setTimeout(() => { if (world === 'arena') buildArena(); }, 2500); }
+    updateHpBar();
+  }
+}
+function updateBot(dt) {
+  if (world !== 'arena' || !bot.alive) return;
+  bot.cool = Math.max(0, bot.cool - dt);
+  playerHp.cool = Math.max(0, playerHp.cool - dt);
+  const d = player.pos.clone().sub(bot.pos); d.y = 0;
+  const dist = d.length();
+  if (dist > 1.6) { d.normalize(); bot.vel.x = d.x * 4.5; bot.vel.z = d.z * 4.5; }
+  else { bot.vel.x *= 0.9; bot.vel.z *= 0.9; if (bot.cool <= 0) { bot.cool = 1.2; playerHp.hp -= 8; updateHpBar(); const pd = player.pos.clone().sub(bot.pos).normalize(); player.vel.add(pd.multiplyScalar(6)); player.vel.y = 3; toast('Bot hit you!'); } }
+  bot.vel.y += GRAV * dt;
+  const next = bot.pos.clone().addScaledVector(bot.vel, dt);
+  const gt = standingHeight(next.x, next.z, bot.pos.y);
+  if (bot.vel.y <= 0 && gt > -Infinity && next.y <= gt) { next.y = gt; bot.vel.y = 0; }
+  bot.pos.copy(next);
+  bot.mesh.position.copy(bot.pos);
+  bot.mesh.rotation.y = Math.atan2(d.x, d.z);
+  if (playerHp.hp <= 0) {
+    toast('You were knocked out! Respawning');
+    playerHp.hp = 100; updateHpBar(); resetPlayerToSpawn(spawn);
+  }
+}
+
+function enterWorld(name) {
+  world = name; playing = true; paused = false; finished = false;
+  lastCheckpoint = null; cpCount = 0; startTime = performance.now(); elapsed = 0;
+  bot.mesh.visible = false;
+  if (name === 'lobby') buildLobby(); else if (name === 'arena') buildArena(); else buildObby();
+  // re-add avatar (clearWorld removed meshes including avatar parts)
+  scene.add(avatar);
+  resetPlayerToSpawn(spawn);
+  show($('home'), false); show($('hud'), true); show($('hint'), true);
+  $('cps').classList.toggle('hidden', name !== 'obby' && name !== 'arena');
+  $('tm').classList.toggle('hidden', name !== 'obby');
+  $('hint').innerHTML = '<span class="panel"><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd>F</kbd> punch · drag to look · <kbd>Esc</kbd> menu</span>';
+  toast(name === 'obby' ? 'Climb to the golden summit!' : 'Welcome to the Lobby!');
+  refreshCoins();
+}
+
+function togglePause() {
+  if (!playing) return;
+  paused = !paused;
+  show($('pause'), paused);
+}
+
+// ---------- Buttons ----------
+$('playLobby').onclick = () => { save.name = ($('nameIn').value.trim() || save.name || 'Player').slice(0, 16); persist(); enterWorld('lobby'); };
+$('playObby').onclick = () => { save.name = ($('nameIn').value.trim() || save.name || 'Player').slice(0, 16); persist(); enterWorld('obby'); };
+$('playArena').onclick = () => { save.name = ($('nameIn').value.trim() || save.name || 'Player').slice(0, 16); persist(); enterWorld('arena'); };
+$('openAvatar').onclick =() => { show($('home'), false); show($('avatarMenu'), true); };
+$('openAvatar2').onclick = () => { show($('pause'), false); show($('avatarMenu'), true); };
+$('avatarDone').onclick = () => { show($('avatarMenu'), false); if (playing) show($('pause'), true); else show($('home'), true); };
+$('resumeBtn').onclick = () => togglePause();
+$('respawnBtn').onclick = () => { respawn(); togglePause(); toast('Respawned'); };
+$('openShop').onclick = () => { show($('pause'), false); show($('shopMenu'), true); };
+$('shopDone').onclick = () => { show($('shopMenu'), false); if (playing) show($('pause'), true); else show($('home'), true); };
+$('openGames').onclick = () => { show($('pause'), false); show($('gamesMenu'), true); };
+$('gamesDone').onclick = () => { show($('gamesMenu'), false); if (playing) show($('pause'), true); else show($('home'), true); };
+$('gObby').onclick = () => { show($('gamesMenu'), false); enterWorld('obby'); };
+$('gLobby').onclick = () => { show($('gamesMenu'), false); enterWorld('lobby'); };
+$('leaveBtn').onclick = () => { playing = false; show($('pause'), false); show($('hud'), false); show($('hint'), false); show($('home'), true); };
+$('leaveWin').onclick = () => { show($('win'), false); $('leaveBtn').click(); };
+$('again').onclick = () => { show($('win'), false); enterWorld('obby'); };
+$('menuBtn').onclick = () => togglePause();
+$('nameIn').value = save.name === 'Player' ? '' : save.name;
+
+// Swatches
+function makeSwatches(container, key, colors, matKey) {
+  container.innerHTML = '';
+  colors.forEach((c) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (save[key] === c ? ' on' : '');
+    d.style.background = c;
+    d.onclick = () => {
+      save[key] = c; persist(); mats[matKey].color.set(c);
+      [...container.children].forEach((x) => x.classList.remove('on')); d.classList.add('on');
+    };
+    container.appendChild(d);
+  });
+}
+const palette = ['#2f7dff', '#ff5252', '#2fbf71', '#ffd54a', '#b388ff', '#ff9f43', '#4bc0c8', '#ffffff', '#2a3148', '#111111', '#7a4b2a', '#f1c27d'];
+makeSwatches($('shirtSw'), 'shirt', palette, 'torso');
+makeSwatches($('pantsSw'), 'pants', palette, 'legs');
+makeSwatches($('skinSw'), 'skin', ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac', '#a46b43', '#ffe0bd', '#6b4423'], 'head');
+document.querySelectorAll('[data-hat]').forEach((b) => {
+  b.onclick = () => {
+    const h = b.dataset.hat;
+    if (h === 'crown' && !save.owned.crown) return toast('Buy the crown in the Shop first');
+    if (h === 'cap' && !save.owned.cap) return toast('Buy the cap in the Shop first');
+    save.hat = h; persist(); buildAvatar(); scene.add(avatar);
+  };
+});
+document.querySelectorAll('[data-buy]').forEach((b) => {
+  b.onclick = () => {
+    const item = b.dataset.buy, price = +b.dataset.price;
+    if (save.owned[item]) return toast('You already own this');
+    if (save.coins < price) return toast('Not enough coins');
+    save.coins -= price; save.owned[item] = true; save.hat = item; persist(); buildAvatar(); scene.add(avatar); refreshCoins();
+    toast('Bought ' + item + '!');
+  };
+});
+
+// Chat
+function addChat(who, text) {
+  const d = document.createElement('div');
+  d.textContent = who + ': ' + text;
+  $('chatLog').appendChild(d);
+  $('chatLog').scrollTop = $('chatLog').scrollHeight;
+}
+function sendChat() {
+  const t = $('chatIn').value.trim();
+  if (!t) return;
+  addChat(save.name, t);
+  $('chatIn').value = '';
+}
+$('chatIn').addEventListener('keydown', (e) => { if (e.code === 'Enter') sendChat(); });
+
+// ---------- Update loop ----------
+const GRAV = -24, SPEED = 7.5, PLAYER_HALF = 0.4;
+let last = performance.now();
+const tmpDir = new THREE.Vector3();
+
+function update(dt) {
+  if (!playing || paused) return;
+
+  // input direction relative to camera yaw
+  let ix = 0, iz = 0;
+  if (keys.KeyW || keys.ArrowUp) iz -= 1;
+  if (keys.KeyS || keys.ArrowDown) iz += 1;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  if (joy.active) { ix += joy.dx; iz += joy.dy; }
+  const len = Math.hypot(ix, iz);
+  if (len > 0.01) { ix /= Math.max(1, len); iz /= Math.max(1, len); }
+  const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+  const wx = (ix * cos + iz * sin) * SPEED;
+  const wz = (-ix * sin + iz * cos) * SPEED;
+
+  player.vel.x = wx; player.vel.z = wz;
+  player.vel.y += GRAV * dt;
+
+  const next = player.pos.clone().addScaledVector(player.vel, dt);
+  const feet = player.pos.y;
+  const groundTop = standingHeight(next.x, next.z, feet);
+  if (player.vel.y <= 0 && next.y <= groundTop + 0.0001 && groundTop > -Infinity) {
+    next.y = groundTop; player.vel.y = 0; player.onGround = true;
+  } else {
+    player.onGround = false;
+  }
+  player.pos.copy(next);
+
+  // fell out of the world
+  if (player.pos.y < -20) {
+    toast('Oops! Back to checkpoint');
+    addFall();
+    respawn();
+  }
+
+  // coins
+  for (const c of coinObjs) {
+    if (!c.got) {
+      c.mesh.rotation.z += dt * 3;
+      if (player.pos.distanceTo(c.mesh.position) < 1.3) {
+        c.got = true; scene.remove(c.mesh); addCoins(5); toast('+5 coins');
+      }
+    }
+  }
+
+  if (world === 'lobby' && goalBox.portal) {
+    goalBox.portal.rotation.z += dt * 1.5;
+    if (player.pos.distanceTo(goalBox.portal.position) < 3) { enterWorld('obby'); }
+  }
+
+  if (world === 'obby') {
+    for (const cp of checkpoints) {
+      if (!cp.reached && Math.hypot(player.pos.x - cp.x, player.pos.z - cp.z) < 2 && Math.abs(player.pos.y - cp.y) < 3) {
+        cp.reached = true; lastCheckpoint = cp; cpCount++;
+        cp.mesh.material.color.set(0xffd54a);
+        $('cps').textContent = 'Checkpoint: ' + cpCount + '/' + checkpoints.length;
+        toast('Checkpoint reached!');
+      }
+    }
+    if (!finished && player.pos.y > goalBox.y + 2 && Math.abs(player.pos.x - goalBox.x) < 4 && Math.abs(player.pos.z - goalBox.z) < 4) {
+      finished = true;
+      elapsed = (performance.now() - startTime) / 1000;
+      if (save.bestTime === null || elapsed < save.bestTime) save.bestTime = elapsed;
+      addCoins(50); persist();
+      $('winTxt').textContent = 'Time: ' + fmt(elapsed) + ' · Best: ' + fmt(save.bestTime) + ' · +50 coins';
+      show($('win'), true);
+    }
+    if (!finished) elapsed = (performance.now() - startTime) / 1000;
+    $('tm').textContent = 'Time: ' + fmt(elapsed);
+  }
+
+  updateBot(dt);
+
+  // Avatar follows the player and faces movement direction
+  avatar.position.copy(player.pos);
+  if (len > 0.01) avatar.rotation.y = Math.atan2(wx, wz);
+
+  // Camera orbit
+  const tx = player.pos.x, ty = player.pos.y + 1.5, tz = player.pos.z;
+  const dist = cam.dist;
+  const cx = tx - Math.sin(player.yaw) * Math.cos(cam.pitch) * dist;
+  const cz = tz - Math.cos(player.yaw) * Math.cos(cam.pitch) * dist;
+  const cy = ty + Math.sin(cam.pitch) * dist;
+  camera.position.lerp(new THREE.Vector3(cx, Math.max(cy, 2), cz), 0.2);
+  camera.lookAt(tx, ty, tz);
+
+  // Keep the lobby flowing: keyboard arrows also turn the camera
+  if (keys.KeyQ) player.yaw += dt * 2;
+  if (keys.KeyE) player.yaw -= dt * 2;
+
+  // Spin coins
+  // (handled above)
+}
+
+function addFall() { /* falls are free in Beta; counter kept simple */ }
+function fmt(s) { if (s === null || s === undefined) return '--'; const m = Math.floor(s / 60); const sec = Math.floor(s % 60).toString().padStart(2, '0'); return m + ':' + sec; }
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// Start the render loop; the home screen shows the lobby behind it.
+buildLobby();
+scene.add(avatar);
+resetPlayerToSpawn(spawn);
+camera.position.set(0, 8, 20);
+camera.lookAt(0, 1, 0);
+requestAnimationFrame(frame);
+refreshCoins();
+</script>
+</body>
+</html>
